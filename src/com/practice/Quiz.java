@@ -31,15 +31,11 @@ public class Quiz extends JFrame {
     private boolean quizReady = false;
     private boolean quizFinished = false;
 
-    // Stores one question and its options
     private static class QuizQuestion {
 
         int questionId;
         String question;
-        String optionA;
-        String optionB;
-        String optionC;
-        String optionD;
+        String optionA, optionB, optionC, optionD;
         String correctAnswer;
 
         QuizQuestion(
@@ -61,57 +57,65 @@ public class Quiz extends JFrame {
         }
     }
 
-    // Constructor for registered student
+    // Constructor for a registered student
     public Quiz(int studentId, String name, String subject) {
 
         this.studentId = studentId;
         this.username = name;
         this.subject = subject;
 
+        if (studentId <= 0) {
+            JOptionPane.showMessageDialog(
+                null,
+                "Invalid student ID. Please log in again.",
+                "Login Error",
+                JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
         loadQuestions();
 
-        if (!questionList.isEmpty()) {
-
-            userAnswers = new String[questionList.size()];
-
-            // Create attempt record before starting the quiz
-            if (!createQuizAttempt()) {
-                JOptionPane.showMessageDialog(
-                    null,
-                    "Could not save the quiz attempt.\n" +
-                    "Please check your database connection.",
-                    "Database Error",
-                    JOptionPane.ERROR_MESSAGE
-                );
-                return;
-            }
-
-            initComponents();
-            quizReady = true;
+        if (questionList.isEmpty()) {
+            return;
         }
+
+        userAnswers = new String[questionList.size()];
+
+        // Create a separate database attempt for every quiz
+        if (!createQuizAttempt()) {
+            JOptionPane.showMessageDialog(
+                null,
+                "Could not create the quiz attempt.",
+                "Database Error",
+                JOptionPane.ERROR_MESSAGE
+            );
+            return;
+        }
+
+        initComponents();
+        quizReady = true;
     }
 
-    // Compatibility constructor for old flow
+    // Compatibility constructor for old code
+    // This constructor does not save database attempts.
     public Quiz(String name, String subject) {
 
         this.username = name;
         this.subject = subject;
 
-        loadQuestions();
-
-        if (!questionList.isEmpty()) {
-
-            userAnswers = new String[questionList.size()];
-            initComponents();
-            quizReady = true;
-        }
+        JOptionPane.showMessageDialog(
+            null,
+            "Please log in as a registered student to take the quiz.",
+            "Login Required",
+            JOptionPane.WARNING_MESSAGE
+        );
     }
 
     public boolean hasQuestions() {
         return quizReady;
     }
 
-    // Load questions and their IDs from MySQL
     private void loadQuestions() {
 
         String sql =
@@ -129,9 +133,7 @@ public class Quiz extends JFrame {
             pst.setString(1, subject);
 
             try (ResultSet rs = pst.executeQuery()) {
-
                 while (rs.next()) {
-
                     questionList.add(new QuizQuestion(
                         rs.getInt("question_id"),
                         rs.getString("question_text"),
@@ -145,31 +147,25 @@ public class Quiz extends JFrame {
             }
 
         } catch (SQLException e) {
-
             JOptionPane.showMessageDialog(
                 null,
-                "Could not load questions from database.\n" +
-                e.getMessage(),
+                "Could not load questions:\n" + e.getMessage(),
                 "Database Error",
                 JOptionPane.ERROR_MESSAGE
             );
-
             return;
         }
 
         if (questionList.isEmpty()) {
-
             JOptionPane.showMessageDialog(
                 null,
-                "No questions found for " + subject +
-                ". Please add questions from Admin Panel.",
+                "No questions found for " + subject + ".",
                 "No Questions",
                 JOptionPane.INFORMATION_MESSAGE
             );
         }
     }
 
-    // Create quiz attempt and get its generated ID
     private boolean createQuizAttempt() {
 
         String subjectSql =
@@ -181,43 +177,37 @@ public class Quiz extends JFrame {
 
         try (Connection con = DBConnection.getConnection()) {
 
-            // Find subject ID
             try (PreparedStatement pst =
                      con.prepareStatement(subjectSql)) {
 
                 pst.setString(1, subject);
 
                 try (ResultSet rs = pst.executeQuery()) {
-
-                    if (rs.next()) {
-                        subjectId = rs.getInt("subject_id");
-                    } else {
+                    if (!rs.next()) {
                         JOptionPane.showMessageDialog(
-                            null,
+                            this,
                             "Subject not found: " + subject,
                             "Database Error",
                             JOptionPane.ERROR_MESSAGE
                         );
                         return false;
                     }
+
+                    subjectId = rs.getInt("subject_id");
                 }
             }
 
-            // Insert attempt
             try (PreparedStatement pst = con.prepareStatement(
                     attemptSql, Statement.RETURN_GENERATED_KEYS)) {
 
                 pst.setInt(1, studentId);
                 pst.setInt(2, subjectId);
 
-                int rows = pst.executeUpdate();
-
-                if (rows == 0) {
+                if (pst.executeUpdate() != 1) {
                     return false;
                 }
 
                 try (ResultSet keys = pst.getGeneratedKeys()) {
-
                     if (keys.next()) {
                         attemptId = keys.getInt(1);
                     }
@@ -227,15 +217,12 @@ public class Quiz extends JFrame {
             return attemptId > 0;
 
         } catch (SQLException e) {
-
             JOptionPane.showMessageDialog(
-                null,
-                "Could not create quiz attempt.\n" +
-                e.getMessage(),
+                this,
+                "Could not create quiz attempt:\n" + e.getMessage(),
                 "Database Error",
                 JOptionPane.ERROR_MESSAGE
             );
-
             return false;
         }
     }
@@ -320,15 +307,16 @@ public class Quiz extends JFrame {
         showQuestion();
 
         countdownTimer = new Timer(1000, e -> {
+            if (quizFinished) {
+                countdownTimer.stop();
+                return;
+            }
 
             timer--;
 
-            timerLabel.setText(
-                "Time left: " + timer + " seconds"
-            );
+            timerLabel.setText("Time left: " + timer + " seconds");
 
             if (timer <= 0) {
-
                 saveAnswer();
 
                 if (count == questionList.size() - 1) {
@@ -343,15 +331,12 @@ public class Quiz extends JFrame {
         countdownTimer.start();
     }
 
-    // Display the current question
     private void showQuestion() {
 
         QuizQuestion q = questionList.get(count);
 
         qno.setText((count + 1) + ". ");
-        question.setText(
-            "<html>" + escapeHtml(q.question) + "</html>"
-        );
+        question.setText("<html>" + escapeHtml(q.question) + "</html>");
 
         opt1.setText(q.optionA);
         opt2.setText(q.optionB);
@@ -366,14 +351,10 @@ public class Quiz extends JFrame {
         submit.setEnabled(lastQuestion);
 
         timer = 15;
-
-        timerLabel.setText(
-            "Time left: " + timer + " seconds"
-        );
+        timerLabel.setText("Time left: " + timer + " seconds");
     }
 
     private String escapeHtml(String text) {
-
         if (text == null) {
             return "";
         }
@@ -383,7 +364,6 @@ public class Quiz extends JFrame {
                    .replace(">", "&gt;");
     }
 
-    // Save the selected option as A, B, C or D
     private void saveAnswer() {
 
         if (opt1.isSelected()) {
@@ -401,23 +381,16 @@ public class Quiz extends JFrame {
 
     private void goToNextQuestion() {
 
-        if (quizFinished ||
-            count >= questionList.size() - 1) {
+        if (quizFinished || count >= questionList.size() - 1) {
             return;
         }
 
         saveAnswer();
-
         count++;
         showQuestion();
     }
 
-    // Save every answer in Attempt_Answer
     private boolean saveAnswersToDatabase() {
-
-        if (studentId <= 0 || attemptId <= 0) {
-            return true;
-        }
 
         String sql =
             "INSERT INTO Attempt_Answer " +
@@ -428,8 +401,7 @@ public class Quiz extends JFrame {
 
             con.setAutoCommit(false);
 
-            try (PreparedStatement pst =
-                     con.prepareStatement(sql)) {
+            try (PreparedStatement pst = con.prepareStatement(sql)) {
 
                 for (int i = 0; i < questionList.size(); i++) {
 
@@ -458,38 +430,27 @@ public class Quiz extends JFrame {
 
                 pst.executeBatch();
                 con.commit();
-
                 return true;
 
             } catch (SQLException e) {
-
                 con.rollback();
                 throw e;
-
             } finally {
                 con.setAutoCommit(true);
             }
 
         } catch (SQLException e) {
-
             JOptionPane.showMessageDialog(
                 this,
-                "Could not save quiz answers.\n" +
-                e.getMessage(),
+                "Could not save quiz answers:\n" + e.getMessage(),
                 "Database Error",
                 JOptionPane.ERROR_MESSAGE
             );
-
             return false;
         }
     }
 
-    // Update the final score in Quiz_Attempt
     private boolean updateScore(int score) {
-
-        if (studentId <= 0 || attemptId <= 0) {
-            return true;
-        }
 
         String sql =
             "UPDATE Quiz_Attempt SET score = ? " +
@@ -505,20 +466,16 @@ public class Quiz extends JFrame {
             return pst.executeUpdate() == 1;
 
         } catch (SQLException e) {
-
             JOptionPane.showMessageDialog(
                 this,
-                "Could not update quiz score.\n" +
-                e.getMessage(),
+                "Could not update quiz score:\n" + e.getMessage(),
                 "Database Error",
                 JOptionPane.ERROR_MESSAGE
             );
-
             return false;
         }
     }
 
-    // Calculate score and open the Score window
     private void finishQuiz() {
 
         if (quizFinished) {
@@ -530,21 +487,15 @@ public class Quiz extends JFrame {
         int score = 0;
 
         for (int i = 0; i < questionList.size(); i++) {
-
             String correct = questionList.get(i).correctAnswer;
             String selected = userAnswers[i];
 
-            if (selected != null &&
-                correct != null &&
-                selected.trim().equalsIgnoreCase(
-                    correct.trim()
-                )) {
-
+            if (selected != null && correct != null &&
+                selected.trim().equalsIgnoreCase(correct.trim())) {
                 score += 10;
             }
         }
 
-        // Save answers and score before opening result
         if (!saveAnswersToDatabase()) {
             return;
         }
@@ -561,16 +512,16 @@ public class Quiz extends JFrame {
 
         dispose();
 
+        // Pass studentId to Score so Play Again keeps the same student
         Score scoreFrame = new Score(
+            studentId,
             username,
             subject,
             score,
             questionList.size() * 10
         );
 
-        scoreFrame.setDefaultCloseOperation(
-            JFrame.EXIT_ON_CLOSE
-        );
+        scoreFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         scoreFrame.setSize(750, 550);
         scoreFrame.setTitle("Show Score");
         scoreFrame.setResizable(false);

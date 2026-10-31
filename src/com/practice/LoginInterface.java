@@ -1,4 +1,3 @@
-
 package com.practice;
 
 import java.awt.*;
@@ -188,18 +187,21 @@ public class LoginInterface extends JFrame {
 
                     dispose();
 
-                    SubjectSelection ss =
-                        new SubjectSelection(
+                    // Open Student Dashboard
+                    StudentDashboard dashboard =
+                        new StudentDashboard(
                             loggedInStudentId,
                             studentName
                         );
 
-                    ss.setTitle("Subject Selection");
-                    ss.setSize(1200, 500);
-                    ss.setLocationRelativeTo(null);
-                    ss.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-                    ss.setResizable(false);
-                    ss.setVisible(true);
+                    dashboard.setTitle("Student Dashboard");
+                    dashboard.setSize(1200, 600);
+                    dashboard.setLocationRelativeTo(null);
+                    dashboard.setDefaultCloseOperation(
+                        JFrame.EXIT_ON_CLOSE
+                    );
+                    dashboard.setResizable(false);
+                    dashboard.setVisible(true);
 
                 } else {
 

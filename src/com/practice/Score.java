@@ -8,29 +8,31 @@ public class Score extends JFrame {
 
     private Container c;
     private JLabel heading, lblscore;
+
     private String name;
+    private String subject;
+    private int studentId;
     private int score;
     private int totalScore;
 
     private JButton playAgain, exit, newuser;
 
-    // Constructor for dynamic total score
-    Score(String name, String subject, int score, int totalScore) {
+    public Score(int studentId, String name, String subject,
+                 int score, int totalScore) {
+
+        this.studentId = studentId;
         this.name = name;
+        this.subject = subject;
         this.score = score;
         this.totalScore = Math.max(totalScore, 1);
-        initComponents();
-    }
 
-    // Backward-compatible constructor
-    Score(String name, String subject, int score) {
-        this(name, subject, score, 50);
+        initComponents();
     }
 
     public void initComponents() {
 
         c = QuizTheme.page();
-        this.setContentPane(c);
+        setContentPane(c);
 
         JPanel card = QuizTheme.card(95, 55, 560, 405);
         c.add(card);
@@ -86,11 +88,24 @@ public class Score extends JFrame {
         );
         card.add(newuser);
 
-        // Play Again
+        // Play Again: retain the same registered student ID
         playAgain.addActionListener(e -> {
+
+            if (studentId <= 0) {
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Student ID is missing. Please log in again.",
+                    "Login Required",
+                    JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
             dispose();
 
-            SubjectSelection selection = new SubjectSelection(name);
+            SubjectSelection selection =
+                new SubjectSelection(studentId, name);
+
             selection.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             selection.setSize(1200, 500);
             selection.setTitle("Subject Selection");
@@ -114,17 +129,5 @@ public class Score extends JFrame {
 
         // Exit
         exit.addActionListener(e -> System.exit(0));
-    }
-
-    public static void main(String[] args) {
-
-        Score frame = new Score("Siyam", "Java", 30, 50);
-
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(750, 550);
-        frame.setTitle("Show Score");
-        frame.setResizable(false);
-        frame.setLocationRelativeTo(null);
-        frame.setVisible(true);
     }
 }
